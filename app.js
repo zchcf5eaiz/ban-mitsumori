@@ -1026,12 +1026,45 @@ function debouncedSaveMaster() {
   _saveMasterTimer = setTimeout(() => { saveMaster(); _saveMasterTimer = null; }, 300);
 }
 
+function mainBreakerDifference(af) {
+  const spec = af + " 3P";
+  const main = masterItems.find(item => item.category === "A" && item.name === "主幹MCCB" && item.spec === spec);
+  const branch = masterItems.find(item => item.category === "A" && item.name === "分岐MCCB" && item.spec === spec);
+  if (!main || !branch) return null;
+  return Number((main.basePrice - branch.basePrice).toFixed(3));
+}
+
+function addMainBreakerDifference(af) {
+  const price = mainBreakerDifference(af);
+  if (price === null) return;
+  const spec = af + " 3P";
+  const input = prompt("数量を入力してください\n主幹差 " + spec, "1");
+  const qty = parseInt(input, 10);
+  if (!Number.isInteger(qty) || qty <= 0) return;
+  const key = "main-breaker-difference:" + af;
+  activeUnit().lines.push({
+    type: "custom", lineId: genId(), name: "主幹差", spec, qty,
+    unitPrice: price, lineNote: "", customSelectionKey: key,
+  });
+  recordCustomSelection(key);
+  updateAddedCount();
+  updateCubicleAddedCount();
+  showToast("追加: 主幹差 " + spec + " × " + qty);
+}
+
 /** 価格変更時の保存先を自動判定 */
 function onMasterPriceChange(id, field, val) {
   const m = getMasterItem(id);
   if (m) {
     m[field] = parseFloat(val) || 0;
     if (isCubicleItem(id)) debouncedSaveCubicle(); else debouncedSaveMaster();
+    if (field === "basePrice" && m.category === "A" && /^(主幹|分岐)MCCB$/.test(m.name)) {
+      const af = m.spec.match(/^(\d+AF) 3P$/)?.[1];
+      if (af) {
+        const button = document.getElementById("main-breaker-difference-" + af);
+        if (button) button.textContent = fmtNum(mainBreakerDifference(af));
+      }
+    }
     // 太陽光合計積算価格セル更新
     const row = document.querySelector(`tr[data-item-id="${id}"]`);
     if (row) {
@@ -3005,6 +3038,7 @@ const MERGED_MATRICES = {
         { label: "TB(端子台)", nameGroup: "TB (端子台)", cols: ["2P","3P","4P"],
           rowMap: {"50AF":"50AF(14sq)","100AF":"100AF(38sq)","225AF":"225AF(100sq)",
                    "400AF":"400AF(200sq)","600AF":"600AF(325sq)"} },
+        { label: "主幹差", cols: ["3P"], mainBreakerDifference: true },
         { label: "主幹MCCB", nameGroup: "主幹MCCB", cols: ["2P","3P","4P"] },
         { label: "主幹ELCB", nameGroup: "主幹ELCB", cols: ["2P","3P","4P"] },
         { label: "オプション", nameGroup: "主幹MCCB", cols: ["AL/AX","SHT","機械連動子"] },
@@ -3439,6 +3473,20 @@ function renderMergedMatrix(md, nameGroups, blockNum) {
       for (let ci = 0; ci < g.cols.length; ci++) {
         const col = g.cols[ci];
         const sep = ci === 0 ? " mg-group-sep" : "";
+        if (g.mainBreakerDifference) {
+          const price = mainBreakerDifference(row);
+          if (price === null) {
+            h += `<td class="mg-price mg-empty${sep}">-</td>`;
+          } else {
+            const key = "main-breaker-difference:" + row;
+            const count = customClickCounts[key] || 0;
+            h += `<td class="mg-price mg-matrix-cell${sep}${selectionClass(count)}" data-custom-selection-key="${key}" ${selectionStyle(count)}>
+              <button type="button" class="mg-difference-price" id="main-breaker-difference-${row}"
+                title="主幹MCCB 3P − 分岐MCCB 3P。クリックで見積に追加"
+                onclick="addMainBreakerDifference('${row}')">${fmtNum(price)}</button></td>`;
+          }
+          continue;
+        }
         // specキーを構築
         const mappedRow = g.rowMap ? (g.rowMap[row] || null) : row;
         if (mappedRow === null) {

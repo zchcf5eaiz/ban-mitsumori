@@ -1234,7 +1234,7 @@ tr[draggable="true"]:active { cursor: grabbing; }
   }
   #master-cat-A > .cat-tables > .cat-lg-primary-grid {
     display: grid;
-    grid-template-columns: minmax(0, 13fr) minmax(0, 14fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     flex: 1 1 100%;
     width: 100%;
@@ -1483,6 +1483,12 @@ tr[draggable="true"]:active { cursor: grabbing; }
   font-size: 0.82rem;
   -moz-appearance: textfield;
 }
+.mg-difference-price {
+  width: 100%; border: 1px solid #b8c7d9; border-radius: 2px;
+  padding: 1px 3px; background: #edf4fb; color: #315b82;
+  text-align: right; font: inherit; cursor: pointer;
+}
+.mg-difference-price:hover { background: #dcecff; }
 .mg-matrix-cell input::-webkit-outer-spin-button,
 .mg-matrix-cell input::-webkit-inner-spin-button {
   -webkit-appearance: none; margin: 0;

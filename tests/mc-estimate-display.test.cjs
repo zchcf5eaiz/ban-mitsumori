@@ -168,3 +168,27 @@ test('機械連動子は主幹・分岐の全AFで選択でき、指定単価と
     assert.deepEqual(result.lines, entries.map(([af, price]) => [name + 'オプション', af + 'AF 機械連動子', price]));
   }
 });
+
+test('主幹差は現在の主幹・分岐MCCB 3Pの差額を表示し、選択時の単価を見積へ保存する', () => {
+  const run = createApp();
+  const result = run(`(() => {
+    const matrix = MERGED_MATRICES.A[0];
+    const original = matrix.rows.map(mainBreakerDifference);
+    const button = {textContent: ''};
+    document.getElementById = id => id === 'main-breaker-difference-400AF' ? button : null;
+    document.querySelector = () => null;
+    recordCustomSelection = () => {};
+    onMasterPriceChange('A00K', 'basePrice', '300.1');
+    onMasterPriceChange('A20P', 'basePrice', '240.2');
+    const html = renderMergedMatrix(matrix, []);
+    addMainBreakerDifference('400AF');
+    onMasterPriceChange('A00K', 'basePrice', '301.1');
+    const {name, spec, qty, unitPrice} = activeUnit().lines[0];
+    return {original, html, display: button.textContent, line: {name, spec, qty, unitPrice}};
+  })()`);
+  assert.deepEqual(result.original, [26, 26, 23, 23, 23, 23, 54, 116, 196, 215, 1557]);
+  assert.match(result.html, /TB\(端子台\)<\/th>.*主幹差<\/th>.*主幹MCCB<\/th>/);
+  assert.match(result.html, /addMainBreakerDifference\('400AF'\)">59\.9<\/button>/);
+  assert.equal(result.display, '60.9');
+  assert.deepEqual(result.line, {name: '主幹差', spec: '400AF 3P', qty: 2, unitPrice: 59.9});
+});

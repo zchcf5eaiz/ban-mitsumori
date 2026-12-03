@@ -322,6 +322,17 @@ const DEFAULT_MASTER_ITEMS = [
   { id: "A3a7", category: "A", name: "分岐ELCB", spec: "1200AF スペース", unit: "個", basePrice: 0, note: "" },
   { id: "A3a7a", category: "A", name: "分岐ELCB", spec: "1200AF AL/AX", unit: "個", basePrice: 0, note: "" },
   { id: "A3a7b", category: "A", name: "分岐ELCB", spec: "1200AF SHT", unit: "個", basePrice: 0, note: "" },
+  ...[["AMLI-M", "主幹MCCB"], ["AMLI-B", "分岐MCCB"]].flatMap(([prefix, name]) =>
+    [50, 60, 100, 125, 225, 250, 400, 600, 800, 1000, 1200].map(af => ({
+      id: `${prefix}${af}`,
+      category: "A",
+      name,
+      spec: `${af}AF 機械連動子`,
+      unit: "個",
+      basePrice: af <= 250 ? 49 : af === 400 ? 54 : 57,
+      note: "",
+    }))
+  ),
   { id: "A051", category: "A", name: "SPD (避雷器)", spec: "クラスⅠ", unit: "個", basePrice: 189, note: "" },
   { id: "A052", category: "A", name: "SPD (避雷器)", spec: "クラスⅡ", unit: "個", basePrice: 77, note: "" },
   { id: "A053", category: "A", name: "SPD (避雷器)", spec: "クラスⅠ（分離器付）", unit: "個", basePrice: 747, note: "" },

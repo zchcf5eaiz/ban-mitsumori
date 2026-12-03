@@ -1097,10 +1097,10 @@ function createNewEstimate() {
 function getMasterEstimateDisplay(master) {
   const display = { name: master.name, spec: master.spec || "" };
   if (master.category === "A") {
-    if (/^分岐(?:MCCB|ELCB)$/.test(master.name) && /^\d+AF (?:スペース|AL\/AX|SHT)$/.test(display.spec)) {
+    if (/^分岐(?:MCCB|ELCB)$/.test(master.name) && /^\d+AF (?:スペース|AL\/AX|SHT|機械連動子)$/.test(display.spec)) {
       display.name = "分岐オプション";
     }
-    if (/^主幹(?:MCCB|ELCB)$/.test(master.name) && /^\d+AF (?:AL\/AX|SHT)$/.test(display.spec)) {
+    if (/^主幹(?:MCCB|ELCB)$/.test(master.name) && /^\d+AF (?:AL\/AX|SHT|機械連動子)$/.test(display.spec)) {
       display.name = "主幹オプション";
     }
     return display;
@@ -3007,7 +3007,7 @@ const MERGED_MATRICES = {
                    "400AF":"400AF(200sq)","600AF":"600AF(325sq)"} },
         { label: "主幹MCCB", nameGroup: "主幹MCCB", cols: ["2P","3P","4P"] },
         { label: "主幹ELCB", nameGroup: "主幹ELCB", cols: ["2P","3P","4P"] },
-        { label: "オプション", nameGroup: "主幹MCCB", cols: ["AL/AX","SHT"] },
+        { label: "オプション", nameGroup: "主幹MCCB", cols: ["AL/AX","SHT","機械連動子"] },
       ],
       highlightCols: ["3P"],
       accent: true,
@@ -3021,7 +3021,7 @@ const MERGED_MATRICES = {
         { label: "分岐MCCB", nameGroup: "分岐MCCB", cols: ["2P","3P","4P"] },
         { label: "分岐ELCB", nameGroup: "分岐ELCB", cols: ["2P","3P","4P"] },
         { label: "スペース", nameGroup: "分岐ELCB", cols: ["スペース"] },
-        { label: "オプション", nameGroup: "分岐MCCB", cols: ["AL/AX","SHT"] },
+        { label: "オプション", nameGroup: "分岐MCCB", cols: ["AL/AX","SHT","機械連動子"] },
       ],
       highlightCols: ["3P"],
       accent: true,

@@ -12,7 +12,12 @@ function createApp() {
       setItem: (key, value) => storage.set(key, value),
       removeItem: key => storage.delete(key),
     },
-    document: { addEventListener() {} },
+    document: {
+      addEventListener() {},
+      createElement() {
+        return { textContent: '', get innerHTML() { return String(this.textContent); } };
+      },
+    },
     window: { addEventListener() {} },
     setTimeout() {}, clearTimeout() {},
     prompt: () => '2',
@@ -137,4 +142,29 @@ test('分岐と主幹の共通オプションは保存済みの明細でも共�
     })()`), { name, spec, isCubicle: false });
   }
   assert.equal(run("getEstimateLineDisplay({masterItemId:'A203',sourceName:'客先指定の名称',sourceSpec:'50AF スペース'}).name"), '客先指定の名称');
+});
+
+test('機械連動子は主幹・分岐の全AFで選択でき、指定単価と品名で見積に入る', () => {
+  const run = createApp();
+  const prices = {50:49, 60:49, 100:49, 125:49, 225:49, 250:49, 400:54, 600:57, 800:57, 1000:57, 1200:57};
+  for (const [matrixIndex, prefix, name] of [[0, 'AMLI-M', '主幹'], [1, 'AMLI-B', '分岐']]) {
+    const entries = Object.entries(prices);
+    const result = run(`(() => {
+      const matrix = MERGED_MATRICES.A[${matrixIndex}];
+      const group = matrix.groups.at(-1);
+      const html = renderMergedMatrix(matrix, [{
+        name: group.nameGroup,
+        items: masterItems.filter(item => item.name === group.nameGroup)
+      }]);
+      const ids = ${JSON.stringify(entries.map(([af]) => prefix + af))};
+      activeUnit().lines = [];
+      for (const id of ids) addFromMaster({target:{tagName:'SPAN',closest:()=>null}}, id);
+      return {
+        visible: ids.every(id => html.includes('data-item-id="' + id + '"')),
+        lines: activeUnit().lines.map(line => [line.sourceName, line.sourceSpec, line.unitPrice])
+      };
+    })()`);
+    assert.equal(result.visible, true);
+    assert.deepEqual(result.lines, entries.map(([af, price]) => [name + 'オプション', af + 'AF 機械連動子', price]));
+  }
 });

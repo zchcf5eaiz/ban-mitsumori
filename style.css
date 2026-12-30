@@ -107,6 +107,7 @@ body {
   font-size: 0.85rem; outline: none;
 }
 .info-row input:focus { background: #fffff0; }
+.info-value-print { display: none; }
 
 /* === ツールバー === */
 .toolbar {
@@ -2222,6 +2223,12 @@ tr[draggable="true"]:active { cursor: grabbing; }
   .info-grid-2col { display: grid !important; grid-template-columns: 1fr 1fr !important; }
   .info-row label { font-size: 0.7rem; min-width: 60px; padding: 2px 6px; }
   .info-row input { font-size: 0.75rem; padding: 2px 4px; }
+  .info-row input:has(+ .info-value-print) { display: none; }
+  .info-value-print {
+    display: block; flex: 1; min-width: 0;
+    padding: 2px 4px; font-size: 0.75rem;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
   .info-panel-name { border-bottom: 2px solid #1a365d; padding: 6px 10px; text-align: center; }
   .info-panel-name label { display: none; }
   .info-panel-name input {

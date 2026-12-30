@@ -145,7 +145,7 @@ test('見積・管理表・印刷の共通行に中間金額と最終金額を�
 test('印刷の段組みで小計と再計算を分断せず、2行分で改列する', () => {
   const run = createApp();
   const lines = [item(100), subtotal(1.2, 0.8)];
-  const chunks = run(`renovationDetailPrintChunks({lines:${JSON.stringify(lines)}}, 3)`);
+  const chunks = run(`estimatePrintRowChunks(_buildLineRows(${JSON.stringify(lines)}), () => 3, 1)`);
   assert.equal(chunks.length, 2);
   assert.equal(chunks[1].length, 1);
   assert.equal((chunks[1][0].match(/<tr /g) || []).length, 2);
@@ -162,7 +162,7 @@ test('改修印刷はA3用の安全な列上限で分割し、通常印刷の上
     renovation: EST_PRINT_RENOVATION_DETAIL_ROW_LIMIT,
     renovationInternal: RENOVATION_INTERNAL_ROW_LIMIT,
     renovationInternalContinuation: RENOVATION_INTERNAL_CONTINUATION_ROW_LIMIT,
-    chunks: renovationDetailPrintChunks({lines:${JSON.stringify(lines)}}, EST_PRINT_RENOVATION_DETAIL_ROW_LIMIT).length
+    chunks: estimatePrintRowChunks(_buildLineRows(${JSON.stringify(lines)}), () => EST_PRINT_RENOVATION_DETAIL_ROW_LIMIT, 1).length
   })`);
   assert.deepEqual(result, {
     normalSingle: 30, normalMulti: 35, renovation: 40,
@@ -172,6 +172,18 @@ test('改修印刷はA3用の安全な列上限で分割し、通常印刷の上
   assert.equal(run('renovationInternalEquipmentRowWeight({category:"Tr1φ"})'), 7);
   assert.equal(run('renovationInternalEquipmentRowWeight({category:"Tr1φ"}, 3.5)'), 3.5);
   assert.equal(run('renovationInternalEquipmentRowWeight({category:"VCB"})'), 1);
+});
+
+test('印刷時にコメントの高さを数え、直前の明細と同じ列に配置する', () => {
+  const run = createApp();
+  const lines = Array.from({length: 41}, (_, index) => [
+    {type: 'custom', lineId: `item-${index}`, name: '試験品', unitPrice: 100, qty: 1},
+    {type: 'comment', lineId: `comment-${index}`, text: '試験コメント'},
+  ]).flat();
+  const result = run(`estimatePrintRowChunks(_buildLineRows(${JSON.stringify(lines)}),
+    index => index < 2 ? EST_PRINT_SINGLE_ROW_LIMIT : EST_PRINT_MULTI_ROW_LIMIT, 1
+  ).map(chunk => [chunk.length, chunk[0].startsWith('<tr class="comment-row"')])`);
+  assert.deepEqual(result, [[26, false], [26, false], [30, false]]);
 });
 
 test('改修の社内情報は1ページ目を保ち、2ページ目以降だけ遅く折り返す', () => {

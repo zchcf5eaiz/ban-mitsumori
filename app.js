@@ -4402,6 +4402,7 @@ function _estTheadHtml() {
 
 const EST_PRINT_SINGLE_ROW_LIMIT = 30; // 単一項目: 1列あたりの表示高さ換算上限
 const EST_PRINT_MULTI_ROW_LIMIT = 35;  // 複数項目: 従来の1列上限を維持
+const EST_PRINT_MULTI_FIRST_ROW_LIMIT = 32; // 1ページ目は工事情報の高さを確保
 // A3横の改修印刷は、ブラウザに途中分断させる前に用紙内へ収まる列へ分ける。
 // 明細と社内情報では行の実高が違うため、それぞれ専用の上限を持つ。
 const EST_PRINT_RENOVATION_DETAIL_ROW_LIMIT = 40;
@@ -4458,30 +4459,41 @@ function compactEstimatePrintRows(section) {
 }
 
 function estimatePrintRowWeight(html) {
-  if (html.includes('sep-row') || html.includes('comment-row')) return 0.2;
+  if (html.startsWith('<tr class="sep-row"')) return 0.2;
+  // コメントは印刷でも入力欄と上下の余白があり、明細1行とほぼ同じ高さになる。
+  if (html.startsWith('<tr class="comment-row"')) return 1.1;
   // 小計と再計算は同じ列にまとめ、2行分の高さを確保する。
   const rows = html.includes('subtotal-second-row') ? 2 : 1;
   const reasons = (html.match(/class="subtotal-reason-text has-reason"/g) || []).length;
   return rows + reasons;
 }
 
-function renovationDetailPrintChunks(unit, rowLimit) {
-  const rows = _buildLineRows(unit.lines);
-  const chunks = [[]];
-  const weights = [1]; // 各列の項目名ヘッダー分
-  rows.forEach(html => {
+function estimatePrintFollowingCommentWeight(html, next) {
+  // 明細と直後のコメントを同じ列に置くため、先にコメントの高さも確保する。
+  return html.startsWith('<tr draggable=') && next?.startsWith('<tr class="comment-row"')
+    ? estimatePrintRowWeight(next)
+    : 0;
+}
+
+function estimatePrintRowChunks(rows, rowLimitForColumn, headingWeight) {
+  const chunks = [];
+  let chunk = [];
+  let weightSum = headingWeight;
+  for (let i = 0; i < rows.length; i++) {
+    const html = rows[i];
     const weight = estimatePrintRowWeight(html);
-    let ci = chunks.length - 1;
-    if (chunks[ci].length && weights[ci] + weight > rowLimit + 0.01) {
-      chunks.push([]);
-      weights.push(1);
-      ci++;
+    const rowLimit = rowLimitForColumn(chunks.length);
+    const reservedWeight = weight + estimatePrintFollowingCommentWeight(html, rows[i + 1]);
+    if (chunk.length && weightSum + reservedWeight > rowLimit + 0.01) {
+      chunks.push(chunk);
+      chunk = [];
+      weightSum = headingWeight;
     }
-    chunks[ci].push(html);
-    weights[ci] += weight;
-  });
-  const result = chunks.filter(chunk => chunk.length);
-  return result.length ? result : [[]];
+    chunk.push(html);
+    weightSum += weight;
+  }
+  if (chunk.length || !chunks.length) chunks.push(chunk);
+  return chunks;
 }
 
 function renovationPrintColumnPlan(
@@ -4491,7 +4503,7 @@ function renovationPrintColumnPlan(
   continuationInternalRowLimit = internalRowLimit,
   columnsPerPage = 4
 ) {
-  const detailColumns = renovationDetailPrintChunks(unit, detailRowLimit);
+  const detailColumns = estimatePrintRowChunks(_buildLineRows(unit.lines), () => detailRowLimit, 1);
   const detailRemainder = detailColumns.length % columnsPerPage;
   const firstPageInternalColumns = detailRemainder === 0 ? 0 : columnsPerPage - detailRemainder;
   const internalColumns = typeof renovationInternalPrintColumns === "function"
@@ -4563,21 +4575,7 @@ function renderEstimateLinesForPrint() {
     const rowsHtml = _buildLineRows(lines);
     const theadHtml = _estTheadHtml();
     const unitHdrHtml = `<tr class="unit-header-row"><td colspan="8" style="font-weight:bold;font-size:10px;padding:3px 4px;background:#dbeafe;border-top:2px solid #2563eb;border-bottom:1px solid #93c5fd;-webkit-print-color-adjust:exact;print-color-adjust:exact;">${printUnitHeading(units[0])}</td></tr>`;
-    const rowWeights = rowsHtml.map(estimatePrintRowWeight);
-    const perCol = EST_PRINT_SINGLE_ROW_LIMIT;
-    const perPage = perCol * 2;
     section.style.cssText = "display:block; overflow:visible;";
-    const pages = [];
-    let pageStart = 0;
-    while (pageStart < rowsHtml.length) {
-      let weightSum = 0, pageEnd = pageStart;
-      while (pageEnd < rowsHtml.length && weightSum + rowWeights[pageEnd] <= perPage + 0.01) {
-        weightSum += rowWeights[pageEnd]; pageEnd++;
-      }
-      if (pageEnd === pageStart) pageEnd++;
-      pages.push({ start: pageStart, end: pageEnd });
-      pageStart = pageEnd;
-    }
     const _makeTable = (rows, fullWidth, prependHtml = "") => {
       const tbl = document.createElement("table");
       tbl.className = "estimate-table est-col-table";
@@ -4628,31 +4626,19 @@ function renderEstimateLinesForPrint() {
       _shrinkPrintCells(section, slots.length >= 3 ? 1527 : 733);
       return;
     }
-    for (let p = 0; p < pages.length; p++) {
-      const rowsSlice = rowsHtml.slice(pages[p].start, pages[p].end);
-      const weightsSlice = rowWeights.slice(pages[p].start, pages[p].end);
-      const wTotal = weightsSlice.reduce((a, b) => a + b, 0);
+    const columns = estimatePrintRowChunks(
+      rowsHtml,
+      index => index < 2 ? EST_PRINT_SINGLE_ROW_LIMIT : EST_PRINT_MULTI_ROW_LIMIT,
+      1
+    );
+    for (let c = 0; c < columns.length; c += 2) {
       const pageDiv = document.createElement("div");
       pageDiv.className = "est-print-page";
       if (!unitIncludedInOverallTotals(units[0])) pageDiv.classList.add("unit-print-excluded");
       pageDiv.style.cssText = "display:flex; flex-wrap:wrap; gap:2px; align-items:flex-start;";
-      if (p > 0) pageDiv.style.pageBreakBefore = "always";
-      let firstTable = true;
-      if (wTotal <= perCol + 0.01) {
-        // 通常の1項目も、複数項目と同じ半幅で左側へ配置する。
-        pageDiv.appendChild(_makeTable(rowsSlice, false, p === 0 ? unitHdrHtml : ""));
-      } else {
-        let leftWeight = 0, splitIdx = 0;
-        for (let i = 0; i < rowsSlice.length; i++) {
-          if (leftWeight + weightsSlice[i] > perCol + 0.01) break;
-          leftWeight += weightsSlice[i]; splitIdx = i + 1;
-        }
-        [rowsSlice.slice(0, splitIdx), rowsSlice.slice(splitIdx)].forEach(chunk => {
-          if (chunk.length === 0) return;
-          pageDiv.appendChild(_makeTable(chunk, false, p === 0 && firstTable ? unitHdrHtml : ""));
-          firstTable = false;
-        });
-      }
+      if (c > 0) pageDiv.style.pageBreakBefore = "always";
+      pageDiv.appendChild(_makeTable(columns[c], false, c === 0 ? unitHdrHtml : ""));
+      if (columns[c + 1]) pageDiv.appendChild(_makeTable(columns[c + 1], false));
       section.insertBefore(pageDiv, empty);
     }
     _shrinkPrintCells(section, 733); // A4縦の印字幅194mm ≈ 733px
@@ -4694,8 +4680,9 @@ function renderEstimateLinesForPrint() {
     }
   }
 
-  function addSlot(slot) {
-    if (colWeights[ci] + slot.weight > perCol + 0.01 && colWeights[ci] > 0) advanceCol();
+  function addSlot(slot, followingCommentWeight = 0) {
+    const limit = pages.length === 0 ? EST_PRINT_MULTI_FIRST_ROW_LIMIT : perCol;
+    if (colWeights[ci] > 0 && colWeights[ci] + slot.weight + followingCommentWeight > limit + 0.01) advanceCol();
     curCols[ci].push(slot);
     colWeights[ci] += slot.weight;
   }
@@ -4770,16 +4757,14 @@ function renderEstimateLinesForPrint() {
     });
 
     // 明細行（列が溢れたら右へ）
-    for (const h of rowsHtml) {
-      const w = estimatePrintRowWeight(h);
-      addSlot({ type: 'row', html: h, excludedFromOverall, weight: w });
-    }
+    rowsHtml.forEach((html, index) => addSlot(
+      { type: 'row', html, excludedFromOverall, weight: estimatePrintRowWeight(html) },
+      estimatePrintFollowingCommentWeight(html, rowsHtml[index + 1])
+    ));
 
     // フッターは独立divとして保存（テーブル行にしない）
-    const fw = 3.5;
-    if (colWeights[ci] + fw > perCol + 0.01 && colWeights[ci] > 0) advanceCol();
-    curCols[ci].push({
-      type: 'footer', raw, listP, netP,
+    addSlot({
+      type: 'footer', raw, listP, netP, weight: 3.5,
       excludedFromOverall,
       rawLabel: unitPricing.isRenovation ? "社内原価合計" : "積算合計",
       listLabel: unitPricing.isRenovation ? "採用定価" : "定価",
@@ -4787,7 +4772,6 @@ function renderEstimateLinesForPrint() {
       listRate: unitPricing.isRenovation ? unitPricing.rateLabel : `×${u.listRate}`,
       netRate: unitPricing.isRenovation ? "自動算出" : `×${u.netRate}`,
     });
-    colWeights[ci] += fw;
 
     // 次のユニットは必ず次の列の先頭から始める
     if (ui < units.length - 1) advanceCol();
@@ -4901,6 +4885,12 @@ window.addEventListener("beforeprint", () => {
   if (isSummaryMode) {
     return;
   }
+  document.querySelectorAll('.info-row input[type="text"]').forEach(input => {
+    const text = document.createElement("span");
+    text.className = "info-value-print";
+    text.textContent = input.value;
+    input.after(text);
+  });
   renderEstimateLinesForPrint();
   fitPrintToOnePage();
   // 実印刷列が3列以上ならA3横向きを適用（改修は社内情報を含めて2列）。
@@ -4934,6 +4924,7 @@ window.addEventListener("afterprint", () => {
   if (isSummaryMode) {
     return;
   }
+  document.querySelectorAll(".info-value-print").forEach(el => el.remove());
   // A3ページサイズ overrideを削除
   const ps = document.getElementById("print-page-size-override");
   if (ps) ps.remove();
